@@ -1,3 +1,6 @@
+using OsitoPolar.Shared.Caching;
+using OsitoPolar.Shared.Resilience;
+using OsitoPolar.Shared.Health;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using MySql.EntityFrameworkCore.Extensions;
@@ -76,28 +79,28 @@ builder.Services.AddHttpClient<IProfilesHttpFacade, ProfilesHttpFacade>(client =
 {
     client.BaseAddress = new Uri(profilesServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-}).AddHttpMessageHandler<ServiceTokenHandler>();
+}).AddOsitoResilience().AddHttpMessageHandler<ServiceTokenHandler>();
 
 var workOrdersServiceUrl = builder.Configuration["ServiceUrls:WorkOrders"] ?? "http://workorders-service:8080";
 builder.Services.AddHttpClient<IWorkOrdersHttpFacade, WorkOrdersHttpFacade>(client =>
 {
     client.BaseAddress = new Uri(workOrdersServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-}).AddHttpMessageHandler<ServiceTokenHandler>();
+}).AddOsitoResilience().AddHttpMessageHandler<ServiceTokenHandler>();
 
 var serviceRequestsServiceUrl = builder.Configuration["ServiceUrls:ServiceRequests"] ?? "http://servicerequests-service:8080";
 builder.Services.AddHttpClient<IServiceRequestsHttpFacade, ServiceRequestsHttpFacade>(client =>
 {
     client.BaseAddress = new Uri(serviceRequestsServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-}).AddHttpMessageHandler<ServiceTokenHandler>();
+}).AddOsitoResilience().AddHttpMessageHandler<ServiceTokenHandler>();
 
 var notificationsServiceUrl = builder.Configuration["ServiceUrls:Notifications"] ?? "http://notifications-service:8080";
 builder.Services.AddHttpClient<INotificationsHttpFacade, NotificationsHttpFacade>(client =>
 {
     client.BaseAddress = new Uri(notificationsServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-}).AddHttpMessageHandler<ServiceTokenHandler>();
+}).AddOsitoResilience().AddHttpMessageHandler<ServiceTokenHandler>();
 
 // Stripe Configuration
 builder.Services.Configure<StripeConfiguration>(builder.Configuration.GetSection("Stripe"));
@@ -167,6 +170,10 @@ builder.Services.AddSwaggerGen(options =>
     options.EnableAnnotations();
 });
 
+builder.Services.AddOsitoHealth().AddDbContextReadyCheck<SubscriptionsDbContext>();
+
+builder.Services.AddLookupCache();
+
 var app = builder.Build();
 
 // Verify database connection, ensure schema, and seed data on startup
@@ -207,6 +214,7 @@ app.UseIdempotency(ctx => (ctx.Items["User"] as OsitoPolar.Subscriptions.Service
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapOsitoHealth();
 
 Console.WriteLine("🚀 Subscriptions & Payment Service running on port 5006");
 
