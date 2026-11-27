@@ -31,6 +31,8 @@ builder.Services.AddCors(options =>
 
 // Database Configuration
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("ConnectionStrings__DefaultConnection is not configured (set it via environment).");
 
 builder.Services.AddDbContext<SubscriptionsDbContext>(options =>
 {
@@ -100,6 +102,8 @@ builder.Services.AddScoped<IPaymentProvider, StripePaymentProvider>();
 
 // JWT Token Configuration - Must use same secret as IAM Service
 builder.Services.Configure<TokenSettings>(builder.Configuration.GetSection("TokenSettings"));
+if (string.IsNullOrWhiteSpace(builder.Configuration["TokenSettings:Secret"]))
+    throw new InvalidOperationException("TokenSettings__Secret is not configured (set it via environment).");
 builder.Services.AddScoped<ITokenService, TokenService>();
 
 // ===========================
@@ -113,7 +117,7 @@ builder.Services.AddMassTransit(x =>
         var rabbitMqHost = builder.Configuration["RabbitMQ:Host"] ?? "localhost";
         var rabbitMqPort = builder.Configuration["RabbitMQ:Port"] ?? "5672";
         var rabbitMqUser = builder.Configuration["RabbitMQ:Username"] ?? "guest";
-        var rabbitMqPass = builder.Configuration["RabbitMQ:Password"] ?? "guest";
+        var rabbitMqPass = builder.Configuration["RabbitMQ:Password"] is { Length: > 0 } rmqPass ? rmqPass : "guest";
 
         cfg.Host($"rabbitmq://{rabbitMqHost}:{rabbitMqPort}", h =>
         {
