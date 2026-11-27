@@ -15,6 +15,7 @@ using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Tokens.JWT.Configur
 using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Tokens.JWT.Services;
 using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware.Extensions;
 using MassTransit;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Idempotency;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -49,6 +50,7 @@ builder.Services.AddDbContext<SubscriptionsDbContext>(options =>
 builder.Services.AddScoped<DbContext>(provider => provider.GetRequiredService<SubscriptionsDbContext>());
 
 // Dependency Injection - Repositories
+builder.Services.AddIdempotency();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddScoped<IServicePaymentRepository, ServicePaymentRepository>();
@@ -195,6 +197,9 @@ app.UseCors("AllowAllPolicy");
 
 // JWT Authorization Middleware - validates tokens and sets HttpContext.Items["User"]
 app.UseRequestAuthorization();
+
+// Optional Idempotency-Key on POST (after auth so the caller is known)
+app.UseIdempotency(ctx => (ctx.Items["User"] as OsitoPolar.Subscriptions.Service.Shared.Domain.Model.User)?.Id ?? 0);
 
 app.UseAuthorization();
 
