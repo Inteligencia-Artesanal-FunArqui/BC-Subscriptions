@@ -183,7 +183,8 @@ using (var scope = app.Services.CreateScope())
     var context = services.GetRequiredService<SubscriptionsDbContext>();
     try
     {
-        context.Database.EnsureCreated();
+        if (builder.Configuration.GetValue<bool>("Database:UseMigrations")) context.Database.Migrate(); // baseline first, see SCHEMA-CHANGES.md
+        else context.Database.EnsureCreated();
         Console.WriteLine("✅ Database connection successful and schema ensured");
 
         // Seed initial data (subscription plans)
