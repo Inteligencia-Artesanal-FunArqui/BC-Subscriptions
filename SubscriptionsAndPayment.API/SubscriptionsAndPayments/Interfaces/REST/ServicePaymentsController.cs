@@ -133,7 +133,7 @@ public class ServicePaymentsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving service payment");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 }

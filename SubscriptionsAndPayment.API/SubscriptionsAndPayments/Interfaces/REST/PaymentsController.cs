@@ -100,7 +100,7 @@ public class PaymentsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error verifying session {SessionId}", sessionId);
-            return NotFound(new { success = false, message = ex.Message });
+            return NotFound(new { success = false, message = "The request could not be completed." });
         }
     }
 

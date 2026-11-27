@@ -141,7 +141,7 @@ public class PaymentHistoryController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving owner payment history");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 
@@ -247,7 +247,7 @@ public class PaymentHistoryController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving provider payment history");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 
@@ -309,7 +309,7 @@ public class PaymentHistoryController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving payment details");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 }
