@@ -1,3 +1,5 @@
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Tokens.JWT.Services;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
@@ -67,9 +69,13 @@ public class PaymentsController : ControllerBase
     [SwaggerResponse(StatusCodes.Status400BadRequest, "Invalid request")]
     public async Task<IActionResult> CreateCheckoutSession([FromBody] CheckoutSessionRequest request)
     {
+        var denied = HttpContext.EnsureSelfOrPrivileged(request.UserId);
+        if (denied != null) return denied;
+        var userId = HttpContext.GetCaller()!.IsPrivileged() && request.UserId > 0 ? request.UserId : HttpContext.GetCaller()!.Id;
+
         try
         {
-            _logger.LogInformation("[Payments] Creating checkout session for user {UserId}, plan {PlanId}", request.UserId, request.PlanId);
+            _logger.LogInformation("[Payments] Creating checkout session for user {UserId}, plan {PlanId}", userId, request.PlanId);
 
             var amount = request.Amount > 0 ? request.Amount : 50.00m;
 
@@ -98,7 +104,7 @@ public class PaymentsController : ControllerBase
                 CancelUrl = request.CancelUrl,
                 Metadata = new Dictionary<string, string>
                 {
-                    { "userId", request.UserId.ToString() },
+                    { "userId", userId.ToString() },
                     { "planId", request.PlanId.ToString() }
                 }
             };
@@ -198,6 +204,9 @@ public class PaymentsController : ControllerBase
             var userId = int.Parse(userIdStr);
             var planId = int.Parse(planIdStr);
 
+            var upgradeDenied = HttpContext.EnsureSelfOrPrivileged(userId);
+            if (upgradeDenied != null) return upgradeDenied;
+
             var subscription = await _subscriptionRepository.FindByIdAsync(planId);
             if (subscription == null)
             {
@@ -287,7 +296,7 @@ public class PaymentsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error completing upgrade");
-            return BadRequest(new { success = false, message = $"Failed to complete upgrade: {ex.Message}" });
+            return BadRequest(new { success = false, message = "Failed to complete upgrade" });
         }
     }
 
@@ -393,7 +402,7 @@ public class PaymentsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error completing rental");
-            return BadRequest(new { success = false, message = $"Failed to complete rental: {ex.Message}" });
+            return BadRequest(new { success = false, message = "Failed to complete rental" });
         }
     }
 
@@ -427,6 +436,7 @@ public class PaymentsController : ControllerBase
     /// <summary>
     /// Test Stripe payment processing
     /// </summary>
+    [RequireRoles(Roles.Admin)]
     [HttpPost("stripe/test")]
     [SwaggerOperation(
         Summary = "Test Stripe Payment",

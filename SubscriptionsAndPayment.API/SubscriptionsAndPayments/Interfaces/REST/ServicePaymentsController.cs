@@ -1,3 +1,5 @@
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Tokens.JWT.Services;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -67,10 +69,14 @@ public class ServicePaymentsController : ControllerBase
     [SwaggerResponse(StatusCodes.Status404NotFound, "Work order not found")]
     public async Task<IActionResult> CreateServicePaymentCheckout([FromBody] CreateServicePaymentResource resource)
     {
+        var denied = HttpContext.EnsureSelfOrPrivileged(resource.UserId);
+        if (denied != null) return denied;
+        var userId = HttpContext.GetCaller()!.IsPrivileged() && resource.UserId > 0 ? resource.UserId : HttpContext.GetCaller()!.Id;
+
         try
         {
             // Verify user is an Owner
-            var ownerId = await _profilesFacade.FetchOwnerIdByUserId(resource.UserId);
+            var ownerId = await _profilesFacade.FetchOwnerIdByUserId(userId);
             if (ownerId == 0)
                 return StatusCode(StatusCodes.Status403Forbidden,
                     new { message = "Only owners can pay for services" });

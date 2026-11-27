@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 ﻿using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Queries;
@@ -42,6 +43,7 @@ public class SubscriptionsController(
     /// </summary>
     /// <param name="userType">The type of user (e.g., 'user' or 'provider').</param>
     /// <returns>A list of subscriptions as resources.</returns>
+    [AllowAnonymous]
     [HttpGet]
     [SwaggerOperation(
         Summary = "Get All Subscriptions",
