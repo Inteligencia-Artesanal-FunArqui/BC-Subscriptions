@@ -73,28 +73,28 @@ builder.Services.AddHttpClient<IProfilesHttpFacade, ProfilesHttpFacade>(client =
 {
     client.BaseAddress = new Uri(profilesServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-});
+}).AddHttpMessageHandler<ServiceTokenHandler>();
 
 var workOrdersServiceUrl = builder.Configuration["ServiceUrls:WorkOrders"] ?? "http://workorders-service:8080";
 builder.Services.AddHttpClient<IWorkOrdersHttpFacade, WorkOrdersHttpFacade>(client =>
 {
     client.BaseAddress = new Uri(workOrdersServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-});
+}).AddHttpMessageHandler<ServiceTokenHandler>();
 
 var serviceRequestsServiceUrl = builder.Configuration["ServiceUrls:ServiceRequests"] ?? "http://servicerequests-service:8080";
 builder.Services.AddHttpClient<IServiceRequestsHttpFacade, ServiceRequestsHttpFacade>(client =>
 {
     client.BaseAddress = new Uri(serviceRequestsServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-});
+}).AddHttpMessageHandler<ServiceTokenHandler>();
 
 var notificationsServiceUrl = builder.Configuration["ServiceUrls:Notifications"] ?? "http://notifications-service:8080";
 builder.Services.AddHttpClient<INotificationsHttpFacade, NotificationsHttpFacade>(client =>
 {
     client.BaseAddress = new Uri(notificationsServiceUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-});
+}).AddHttpMessageHandler<ServiceTokenHandler>();
 
 // Stripe Configuration
 builder.Services.Configure<StripeConfiguration>(builder.Configuration.GetSection("Stripe"));
@@ -105,6 +105,7 @@ builder.Services.Configure<TokenSettings>(builder.Configuration.GetSection("Toke
 if (string.IsNullOrWhiteSpace(builder.Configuration["TokenSettings:Secret"]))
     throw new InvalidOperationException("TokenSettings__Secret is not configured (set it via environment).");
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddTransient<ServiceTokenHandler>();
 
 // ===========================
 // MassTransit + RabbitMQ Configuration
