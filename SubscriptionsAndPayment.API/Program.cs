@@ -150,7 +150,9 @@ Console.WriteLine("✅ MassTransit + RabbitMQ configured for Subscriptions Servi
 builder.Services.AddControllers(options =>
 {
     options.Conventions.Add(new KebabCaseRouteNamingConvention());
-});
+})
+    .AddJsonOptions(o => OsitoPolar.Subscriptions.Service.Shared.Contracts.ApiJson.Configure(o.JsonSerializerOptions));
+OsitoPolar.Subscriptions.Service.Shared.Contracts.ApiContractExtensions.AddApiContract(builder.Services);
 
 // Swagger/OpenAPI
 builder.Services.AddEndpointsApiExplorer();
@@ -193,6 +195,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+OsitoPolar.Subscriptions.Service.Shared.Contracts.ApiContractExtensions.UseApiExceptionHandler(app);
 app.UseCors("AllowAllPolicy");
 
 // JWT Authorization Middleware - validates tokens and sets HttpContext.Items["User"]
