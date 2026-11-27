@@ -110,32 +110,6 @@ public class ProfilesHttpFacade : IProfilesHttpFacade
         }
     }
 
-    public async Task<bool> UpdateProviderBalance(int providerId, decimal amount)
-    {
-        try
-        {
-            var requestBody = new { amount = amount, description = "Service revenue" };
-            var jsonContent = JsonSerializer.Serialize(requestBody);
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync($"/api/v1/profiles/providers/{providerId}/balance", content);
-
-            if (response.IsSuccessStatusCode)
-            {
-                _logger.LogInformation("[Subscriptions->Profiles] Updated provider {ProviderId} balance by {Amount}", providerId, amount);
-                return true;
-            }
-
-            _logger.LogWarning("[Subscriptions->Profiles] Failed to update provider balance: {StatusCode}", response.StatusCode);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[Subscriptions->Profiles] Error updating provider balance");
-            return false;
-        }
-    }
-
     public async Task<(string firstName, string lastName)?> GetOwnerNameByOwnerId(int ownerId)
     {
         try

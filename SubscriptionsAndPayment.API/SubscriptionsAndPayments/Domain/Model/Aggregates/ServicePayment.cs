@@ -73,6 +73,16 @@ public class ServicePayment
     /// </summary>
     public string Description { get; private set; }
 
+    /// <summary>Stripe Checkout session id (unique when set).</summary>
+    public string? StripeSessionId { get; private set; }
+
+    /// <summary>True once ServicePaymentCompletedEvent was published (replay guard).</summary>
+    public bool EventPublished { get; private set; }
+
+    public void AttachCheckoutSession(string sessionId) => StripeSessionId = sessionId;
+
+    public void MarkEventPublished() => EventPublished = true;
+
     protected ServicePayment()
     {
         Status = "Pending";
@@ -107,6 +117,7 @@ public class ServicePayment
     public void MarkAsCompleted(string stripePaymentIntentId, string stripeTransactionId)
     {
         Status = "Completed";
+        StripeSessionId ??= stripeTransactionId;
         CompletedAt = DateTime.UtcNow;
         StripePaymentIntentId = stripePaymentIntentId;
         StripeTransactionId = stripeTransactionId;

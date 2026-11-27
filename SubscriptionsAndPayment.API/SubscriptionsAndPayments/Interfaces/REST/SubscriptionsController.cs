@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Queries;
 using OsitoPolar.Subscriptions.Service.Domain.Services;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware;
 using OsitoPolar.Subscriptions.Service.Interfaces.REST.Resources;
 using OsitoPolar.Subscriptions.Service.Interfaces.REST.Transform;
 using Swashbuckle.AspNetCore.Annotations;
@@ -73,6 +74,10 @@ public class SubscriptionsController(
     [SwaggerResponse(StatusCodes.Status400BadRequest, "The subscription could not be upgraded")]
     public async Task<IActionResult> UpgradeSubscription(int subscriptionId, [FromBody] UpgradeSubscriptionResource resource)
     {
+        // The path id identifies the user being upgraded: only that user (or admin/service) may do it.
+        var denied = HttpContext.EnsureSelfOrPrivileged(subscriptionId);
+        if (denied != null) return denied;
+
         try
         {
             var command = UpgradeSubscriptionCommandFromResourceAssembler.ToCommandFromResource(resource with { UserId = subscriptionId });

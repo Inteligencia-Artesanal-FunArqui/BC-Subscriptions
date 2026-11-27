@@ -41,7 +41,7 @@ public class IdentityTests
     [Fact]
     public async Task CreateCheckoutSession_ForOtherUser_Returns403()
     {
-        var c = As(new PaymentsController(null!, null!, null!, null!, null!, null!, null!,
+        var c = As(new PaymentsController(null!, null!,
             NullLogger<PaymentsController>.Instance), 5, "owner");
         Assert.Equal(403, Status(await c.CreateCheckoutSession(new CheckoutSessionRequest { UserId = 6, PlanId = 1 })));
     }
@@ -49,7 +49,7 @@ public class IdentityTests
     [Fact]
     public async Task CreateServicePaymentCheckout_ForOtherUser_Returns403()
     {
-        var c = As(new ServicePaymentsController(null!, null!, null!, null!, null!, null!, null!,
+        var c = As(new ServicePaymentsController(null!, null!,
             NullLogger<ServicePaymentsController>.Instance), 5, "owner");
         Assert.Equal(403, Status(await c.CreateServicePaymentCheckout(new CreateServicePaymentResource { UserId = 6 })));
     }
@@ -63,4 +63,11 @@ public class IdentityTests
     public void StripeTestEndpoint_IsAdminOnly() =>
         Assert.NotEmpty(typeof(PaymentsController).GetMethod("TestStripePayment")!
             .GetCustomAttributes<RequireRolesAttribute>());
+
+    [Fact]
+    public async Task UpgradeSubscription_ForOtherUser_Returns403()
+    {
+        var c = As(new SubscriptionsController(null!, null!), 5, "owner");
+        Assert.Equal(403, Status(await c.UpgradeSubscription(6, new UpgradeSubscriptionResource(6, 2))));
+    }
 }

@@ -1,4 +1,4 @@
-﻿using OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects;
+using OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects;
 
 namespace OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
 
@@ -11,6 +11,11 @@ public partial class Payment
     public StripeSession StripeSession { get; private set; }
     public string? CustomerEmail { get; private set; }
     public string? Description { get; private set; }
+
+    /// <summary>True once PaymentProcessedEvent and profile update were done (replay guard).</summary>
+    public bool EventPublished { get; private set; }
+
+    public void MarkEventPublished() => EventPublished = true;
     
     private Payment()
     {

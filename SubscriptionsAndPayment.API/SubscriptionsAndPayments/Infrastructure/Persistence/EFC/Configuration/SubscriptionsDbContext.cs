@@ -26,7 +26,7 @@ public class SubscriptionsDbContext(DbContextOptions<SubscriptionsDbContext> opt
         base.OnModelCreating(builder);
 
         // Apply Subscriptions and Payments context configuration
-        builder.ApplySubscriptionsConfiguration();
+        builder.ApplySubscriptionsConfiguration((Database.ProviderName?.Contains("Sqlite") ?? false));
 
         // Apply snake_case naming convention
         builder.UseSnakeCaseNamingConvention();

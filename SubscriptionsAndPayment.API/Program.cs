@@ -52,6 +52,7 @@ builder.Services.AddScoped<DbContext>(provider => provider.GetRequiredService<Su
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddScoped<IServicePaymentRepository, ServicePaymentRepository>();
+builder.Services.AddScoped<IRentalPaymentRepository, RentalPaymentRepository>();
 
 // Dependency Injection - ACL Facades
 // ✅ REACTIVADO: Facade para que otros servicios obtengan datos de suscripciones
@@ -99,6 +100,13 @@ builder.Services.AddHttpClient<INotificationsHttpFacade, NotificationsHttpFacade
 // Stripe Configuration
 builder.Services.Configure<StripeConfiguration>(builder.Configuration.GetSection("Stripe"));
 builder.Services.AddScoped<IPaymentProvider, StripePaymentProvider>();
+builder.Services.AddSingleton<IStripeCheckoutGateway, StripeCheckoutGateway>();
+builder.Services.AddScoped<PaymentCompletionService>();
+
+// Checkout redirect allow-list: Payments:AllowedRedirectOrigins (array or comma-separated env value).
+var redirectOrigins = builder.Configuration.GetSection("Payments:AllowedRedirectOrigins").Get<string[]>()
+                      ?? new[] { builder.Configuration["Payments:AllowedRedirectOrigins"] ?? "http://localhost:5173" };
+builder.Services.AddSingleton(new RedirectUrlPolicy(redirectOrigins));
 
 // JWT Token Configuration - Must use same secret as IAM Service
 builder.Services.Configure<TokenSettings>(builder.Configuration.GetSection("TokenSettings"));

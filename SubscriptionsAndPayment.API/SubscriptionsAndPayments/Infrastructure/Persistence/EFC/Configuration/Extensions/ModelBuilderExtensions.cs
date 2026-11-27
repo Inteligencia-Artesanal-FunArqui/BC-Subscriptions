@@ -1,4 +1,4 @@
-﻿using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
+using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
 using Microsoft.EntityFrameworkCore;
 using OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects;
 
@@ -6,7 +6,7 @@ namespace OsitoPolar.Subscriptions.Service.Infrastructure.Persistence.EFC.Config
 
 public static class ModelBuilderExtensions
 {
-    public static void ApplySubscriptionsConfiguration(this ModelBuilder builder)
+    public static void ApplySubscriptionsConfiguration(this ModelBuilder builder, bool sqlite = false)
     {
         // Subscription configuration
         builder.Entity<Subscription>(entity =>
@@ -51,7 +51,7 @@ public static class ModelBuilderExtensions
             
             entity.Property<DateTimeOffset?>("UpdatedDate")
                 .HasColumnName("updated_date")
-                .HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+                .HasDefaultValueSql(sqlite ? "CURRENT_TIMESTAMP" : "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
         });
         
         builder.Entity<Payment>(entity =>
@@ -78,6 +78,9 @@ public static class ModelBuilderExtensions
                 .HasColumnName("stripe_session_id")
                 .HasMaxLength(255)
                 .IsRequired();
+
+            entity.HasIndex(p => p.StripeSession).IsUnique().HasDatabaseName("ux_payments_stripe_session");
+            entity.Property(p => p.EventPublished).HasColumnName("event_published");
             
             entity.Property(p => p.CustomerEmail)
                 .HasColumnName("customer_email")
@@ -96,7 +99,7 @@ public static class ModelBuilderExtensions
             
             entity.Property<DateTimeOffset?>("UpdatedDate")
                 .HasColumnName("updated_at")
-                .HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+                .HasDefaultValueSql(sqlite ? "CURRENT_TIMESTAMP" : "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
         });
 
         // ServicePayment configuration
@@ -155,10 +158,34 @@ public static class ModelBuilderExtensions
                 .IsRequired(false);
 
             // Indexes for efficient querying
-            entity.HasIndex(sp => sp.WorkOrderId).HasDatabaseName("idx_service_payments_work_order");
+            entity.HasIndex(sp => sp.WorkOrderId).IsUnique().HasDatabaseName("ux_service_payments_work_order");
+            entity.Property(sp => sp.StripeSessionId).HasColumnName("stripe_session_id").HasMaxLength(255).IsRequired(false);
+            entity.HasIndex(sp => sp.StripeSessionId).IsUnique().HasDatabaseName("ux_service_payments_stripe_session");
+            entity.Property(sp => sp.EventPublished).HasColumnName("event_published");
             entity.HasIndex(sp => sp.OwnerId).HasDatabaseName("idx_service_payments_owner");
             entity.HasIndex(sp => sp.ProviderId).HasDatabaseName("idx_service_payments_provider");
             entity.HasIndex(sp => sp.Status).HasDatabaseName("idx_service_payments_status");
+        });
+
+        // RentalPayment configuration (one row per Stripe session)
+        builder.Entity<RentalPayment>(entity =>
+        {
+            entity.ToTable("rental_payments");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(r => r.StripeSessionId).HasColumnName("stripe_session_id").HasMaxLength(255).IsRequired();
+            entity.HasIndex(r => r.StripeSessionId).IsUnique().HasDatabaseName("ux_rental_payments_stripe_session");
+            entity.Property(r => r.EquipmentId).HasColumnName("equipment_id");
+            entity.Property(r => r.OwnerId).HasColumnName("owner_id");
+            entity.Property(r => r.ProviderId).HasColumnName("provider_id");
+            entity.Property(r => r.Months).HasColumnName("months");
+            entity.Property(r => r.MonthlyFee).HasColumnName("monthly_fee").HasColumnType("decimal(10,2)");
+            entity.Property(r => r.TotalAmount).HasColumnName("total_amount").HasColumnType("decimal(10,2)");
+            entity.Property(r => r.PlatformFee).HasColumnName("platform_fee").HasColumnType("decimal(10,2)");
+            entity.Property(r => r.ProviderAmount).HasColumnName("provider_amount").HasColumnType("decimal(10,2)");
+            entity.Property(r => r.StartDate).HasColumnName("start_date");
+            entity.Property(r => r.EndDate).HasColumnName("end_date");
+            entity.Property(r => r.EventPublished).HasColumnName("event_published");
         });
     }
 }
