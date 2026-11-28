@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 ﻿using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Queries;
 using OsitoPolar.Subscriptions.Service.Domain.Services;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware;
 using OsitoPolar.Subscriptions.Service.Interfaces.REST.Resources;
 using OsitoPolar.Subscriptions.Service.Interfaces.REST.Transform;
 using Swashbuckle.AspNetCore.Annotations;
@@ -42,6 +44,7 @@ public class SubscriptionsController(
     /// </summary>
     /// <param name="userType">The type of user (e.g., 'user' or 'provider').</param>
     /// <returns>A list of subscriptions as resources.</returns>
+    [AllowAnonymous]
     [HttpGet]
     [SwaggerOperation(
         Summary = "Get All Subscriptions",
@@ -71,8 +74,16 @@ public class SubscriptionsController(
     [SwaggerResponse(StatusCodes.Status400BadRequest, "The subscription could not be upgraded")]
     public async Task<IActionResult> UpgradeSubscription(int subscriptionId, [FromBody] UpgradeSubscriptionResource resource)
     {
+        // The path id identifies the user being upgraded: only that user (or admin/service) may do it.
+        var denied = HttpContext.EnsureSelfOrPrivileged(subscriptionId);
+        if (denied != null) return denied;
+
         try
         {
+            var plan = await subscriptionQueryService.Handle(new GetSubscriptionByIdQuery(resource.PlanId));
+            if (plan is not null && RequiresCheckout(plan))
+                return PaymentRequired(plan.Id);
+
             var command = UpgradeSubscriptionCommandFromResourceAssembler.ToCommandFromResource(resource with { UserId = subscriptionId });
             var subscription = await subscriptionCommandService.Handle(command);
             if (subscription is null) return BadRequest("Subscription could not be upgraded.");
@@ -87,6 +98,51 @@ public class SubscriptionsController(
         {
             return Conflict(new { message = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// Frontend upgrade endpoint. The user comes from the token (admin/service may name another user).
+    /// Paid plans are never applied here: they go through the Stripe checkout so the amount is charged
+    /// server-side; free plans are applied directly.
+    /// </summary>
+    [HttpPost("upgrade")]
+    [SwaggerOperation(
+        Summary = "Upgrade plan",
+        Description = "Applies a free plan directly; paid plans answer 402 and must use the checkout session.",
+        OperationId = "UpgradePlan")]
+    [SwaggerResponse(StatusCodes.Status200OK, "Plan applied", typeof(SubscriptionResource))]
+    [SwaggerResponse(StatusCodes.Status402PaymentRequired, "The plan is paid: use /payments/create-checkout-session")]
+    public async Task<IActionResult> UpgradePlan([FromBody] UpgradeSubscriptionResource resource)
+    {
+        var caller = HttpContext.GetCaller();
+        if (caller == null) return new ObjectResult(new ProblemDetails { Status = 401, Title = "Unauthorized" }) { StatusCode = 401 };
+
+        var userId = caller.IsPrivileged() && resource.UserId > 0 ? resource.UserId : caller.Id;
+        var plan = await subscriptionQueryService.Handle(new GetSubscriptionByIdQuery(resource.PlanId));
+        if (plan is null)
+            return new ObjectResult(new ProblemDetails { Status = 404, Title = "Not found", Detail = "Plan not found." }) { StatusCode = 404 };
+        if (!caller.IsPrivileged() && RequiresCheckout(plan))
+            return PaymentRequired(plan.Id);
+
+        var subscription = await subscriptionCommandService.Handle(new Domain.Model.Commands.UpgradePlanCommand(userId, resource.PlanId));
+        if (subscription is null)
+            return new ObjectResult(new ProblemDetails { Status = 400, Title = "Validation failed", Detail = "The plan could not be applied." }) { StatusCode = 400 };
+        return Ok(SubscriptionResourceFromEntityAssembler.ToResourceFromEntity(subscription));
+    }
+
+    private static bool RequiresCheckout(Domain.Model.Aggregates.Subscription plan) => plan.Price.Amount > 0m;
+
+    private static ObjectResult PaymentRequired(int planId)
+    {
+        var problem = new ProblemDetails
+        {
+            Status = 402,
+            Title = "Payment required",
+            Detail = "This plan is paid. Create a checkout session to upgrade."
+        };
+        problem.Extensions["checkoutEndpoint"] = "/api/v1/payments/create-checkout-session";
+        problem.Extensions["planId"] = planId;
+        return new ObjectResult(problem) { StatusCode = 402 };
     }
 
     /// <summary>

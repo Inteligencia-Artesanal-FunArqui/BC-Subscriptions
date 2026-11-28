@@ -1,3 +1,4 @@
+using OsitoPolar.Shared.Caching;
 using System.Text;
 using System.Text.Json;
 
@@ -9,16 +10,21 @@ namespace OsitoPolar.Subscriptions.Service.Infrastructure.External.Http;
 /// </summary>
 public class ProfilesHttpFacade : IProfilesHttpFacade
 {
+    private readonly LookupCache? _lookups;
     private readonly HttpClient _httpClient;
     private readonly ILogger<ProfilesHttpFacade> _logger;
 
-    public ProfilesHttpFacade(HttpClient httpClient, ILogger<ProfilesHttpFacade> logger)
+    public ProfilesHttpFacade(HttpClient httpClient, ILogger<ProfilesHttpFacade> logger, LookupCache? lookups = null)
     {
+        _lookups = lookups;
         _httpClient = httpClient;
         _logger = logger;
     }
 
-    public async Task<int> FetchOwnerIdByUserId(int userId)
+    public Task<int> FetchOwnerIdByUserId(int userId) =>
+        LookupCache.Cached(_lookups, $"ProfilesHttpFacade:FetchOwnerIdByUserId:{userId}", () => FetchOwnerIdByUserIdCore(userId));
+
+    private async Task<int> FetchOwnerIdByUserIdCore(int userId)
     {
         try
         {
@@ -38,7 +44,10 @@ public class ProfilesHttpFacade : IProfilesHttpFacade
         }
     }
 
-    public async Task<int> FetchProviderIdByUserId(int userId)
+    public Task<int> FetchProviderIdByUserId(int userId) =>
+        LookupCache.Cached(_lookups, $"ProfilesHttpFacade:FetchProviderIdByUserId:{userId}", () => FetchProviderIdByUserIdCore(userId));
+
+    private async Task<int> FetchProviderIdByUserIdCore(int userId)
     {
         try
         {
@@ -110,32 +119,6 @@ public class ProfilesHttpFacade : IProfilesHttpFacade
         }
     }
 
-    public async Task<bool> UpdateProviderBalance(int providerId, decimal amount)
-    {
-        try
-        {
-            var requestBody = new { amount = amount, description = "Service revenue" };
-            var jsonContent = JsonSerializer.Serialize(requestBody);
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync($"/api/v1/profiles/providers/{providerId}/balance", content);
-
-            if (response.IsSuccessStatusCode)
-            {
-                _logger.LogInformation("[Subscriptions->Profiles] Updated provider {ProviderId} balance by {Amount}", providerId, amount);
-                return true;
-            }
-
-            _logger.LogWarning("[Subscriptions->Profiles] Failed to update provider balance: {StatusCode}", response.StatusCode);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[Subscriptions->Profiles] Error updating provider balance");
-            return false;
-        }
-    }
-
     public async Task<(string firstName, string lastName)?> GetOwnerNameByOwnerId(int ownerId)
     {
         try
@@ -202,7 +185,10 @@ public class ProfilesHttpFacade : IProfilesHttpFacade
         }
     }
 
-    public async Task<int> GetProviderUserIdByProviderId(int providerId)
+    public Task<int> GetProviderUserIdByProviderId(int providerId) =>
+        LookupCache.Cached(_lookups, $"ProfilesHttpFacade:GetProviderUserIdByProviderId:{providerId}", () => GetProviderUserIdByProviderIdCore(providerId));
+
+    private async Task<int> GetProviderUserIdByProviderIdCore(int providerId)
     {
         try
         {

@@ -1,6 +1,8 @@
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Tokens.JWT.Services;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
-using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
+using OsitoPolar.Subscriptions.Service.Application.Internal.CommandServices;
 using OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects;
 using OsitoPolar.Subscriptions.Service.Domain.Repositories;
 using OsitoPolar.Subscriptions.Service.Domain.Services;
@@ -25,33 +27,16 @@ namespace OsitoPolar.Subscriptions.Service.Interfaces.REST;
 public class PaymentsController : ControllerBase
 {
     private readonly IPaymentProvider _paymentProvider;
-    private readonly IPaymentRepository _paymentRepository;
-    private readonly ISubscriptionRepository _subscriptionRepository;
-    private readonly IProfilesHttpFacade _profilesFacade;
-    private readonly ISubscriptionContextFacade _subscriptionFacade;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly IPublishEndpoint _publishEndpoint;
+    private readonly PaymentCompletionService _payments;
     private readonly ILogger<PaymentsController> _logger;
-
-    private const decimal PLATFORM_FEE_PERCENTAGE = 15.0m;
 
     public PaymentsController(
         IPaymentProvider paymentProvider,
-        IPaymentRepository paymentRepository,
-        ISubscriptionRepository subscriptionRepository,
-        IProfilesHttpFacade profilesFacade,
-        ISubscriptionContextFacade subscriptionFacade,
-        IUnitOfWork unitOfWork,
-        IPublishEndpoint publishEndpoint,
+        PaymentCompletionService payments,
         ILogger<PaymentsController> logger)
     {
         _paymentProvider = paymentProvider;
-        _paymentRepository = paymentRepository;
-        _subscriptionRepository = subscriptionRepository;
-        _profilesFacade = profilesFacade;
-        _subscriptionFacade = subscriptionFacade;
-        _unitOfWork = unitOfWork;
-        _publishEndpoint = publishEndpoint;
+        _payments = payments;
         _logger = logger;
     }
 
@@ -67,59 +52,21 @@ public class PaymentsController : ControllerBase
     [SwaggerResponse(StatusCodes.Status400BadRequest, "Invalid request")]
     public async Task<IActionResult> CreateCheckoutSession([FromBody] CheckoutSessionRequest request)
     {
+        var denied = HttpContext.EnsureSelfOrPrivileged(request.UserId);
+        if (denied != null) return denied;
+        var userId = HttpContext.GetCaller()!.IsPrivileged() && request.UserId > 0 ? request.UserId : HttpContext.GetCaller()!.Id;
+
         try
         {
-            _logger.LogInformation("[Payments] Creating checkout session for user {UserId}, plan {PlanId}", request.UserId, request.PlanId);
-
-            var amount = request.Amount > 0 ? request.Amount : 50.00m;
-
-            var options = new SessionCreateOptions
-            {
-                PaymentMethodTypes = new List<string> { "card" },
-                LineItems = new List<SessionLineItemOptions>
-                {
-                    new SessionLineItemOptions
-                    {
-                        PriceData = new SessionLineItemPriceDataOptions
-                        {
-                            Currency = "usd",
-                            ProductData = new SessionLineItemPriceDataProductDataOptions
-                            {
-                                Name = $"Subscription Plan #{request.PlanId}",
-                                Description = "Monthly subscription plan"
-                            },
-                            UnitAmount = (long)(amount * 100),
-                        },
-                        Quantity = 1,
-                    },
-                },
-                Mode = "payment",
-                SuccessUrl = $"{request.SuccessUrl}?session_id={{CHECKOUT_SESSION_ID}}",
-                CancelUrl = request.CancelUrl,
-                Metadata = new Dictionary<string, string>
-                {
-                    { "userId", request.UserId.ToString() },
-                    { "planId", request.PlanId.ToString() }
-                }
-            };
-
-            var service = new SessionService();
-            var session = await service.CreateAsync(options);
-
-            _logger.LogInformation("[Payments] Checkout session created: {SessionId}", session.Id);
-
-            return Ok(new
-            {
-                sessionId = session.Id,
-                checkoutUrl = session.Url,
-                url = session.Url,
-                paymentId = session.PaymentIntentId
-            });
+            var result = await _payments.CreatePlanCheckoutAsync(
+                new PlanCheckoutRequest(request.PlanId, request.Amount, request.SuccessUrl, request.CancelUrl),
+                new CallerInfo(userId, HttpContext.GetCaller()!.IsPrivileged()));
+            return StatusCode(result.Status, result.Body);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error creating checkout session");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "Failed to create checkout session" });
         }
     }
 
@@ -153,7 +100,7 @@ public class PaymentsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error verifying session {SessionId}", sessionId);
-            return NotFound(new { success = false, message = ex.Message });
+            return NotFound(new { success = false, message = "The request could not be completed." });
         }
     }
 
@@ -171,123 +118,13 @@ public class PaymentsController : ControllerBase
     {
         try
         {
-            _logger.LogInformation("[Payments] Processing upgrade for session: {SessionId}", request.SessionId);
-
-            var service = new SessionService();
-            var session = await service.GetAsync(request.SessionId);
-
-            if (session.PaymentStatus != "paid")
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = $"Payment not completed. Status: {session.PaymentStatus}"
-                });
-            }
-
-            if (!session.Metadata.TryGetValue("userId", out var userIdStr) ||
-                !session.Metadata.TryGetValue("planId", out var planIdStr))
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "Missing userId or planId in payment metadata"
-                });
-            }
-
-            var userId = int.Parse(userIdStr);
-            var planId = int.Parse(planIdStr);
-
-            var subscription = await _subscriptionRepository.FindByIdAsync(planId);
-            if (subscription == null)
-            {
-                return BadRequest(new { success = false, message = $"Plan {planId} not found" });
-            }
-
-            var payment = new Payment(
-                userId,
-                planId,
-                subscription.Price.Amount,
-                session.Id,
-                session.CustomerEmail ?? session.CustomerDetails?.Email,
-                $"Subscription to {subscription.PlanName}"
-            );
-            await _paymentRepository.AddAsync(payment);
-
-            // Update profile plan via HTTP
-            var ownerId = await _profilesFacade.FetchOwnerIdByUserId(userId);
-            if (ownerId > 0)
-            {
-                await _profilesFacade.UpdateOwnerPlan(ownerId, planId, subscription.MaxEquipment ?? 0);
-                await _unitOfWork.CompleteAsync();
-
-                // Publish event
-                var paymentEvent = new PaymentProcessedEvent
-                {
-                    PaymentId = payment.Id,
-                    UserId = userId,
-                    Amount = subscription.Price.Amount,
-                    SubscriptionId = planId,
-                    PaymentMethod = "Card",
-                    Status = "Succeeded"
-                };
-                await _publishEndpoint.Publish(paymentEvent);
-
-                _logger.LogInformation("[Payments] Owner {OwnerId} upgraded to plan {PlanId}", ownerId, planId);
-
-                return Ok(new
-                {
-                    success = true,
-                    message = "Plan upgraded successfully",
-                    userType = "Owner",
-                    planId,
-                    planName = subscription.PlanName,
-                    maxUnits = subscription.MaxEquipment,
-                    transactionId = session.PaymentIntentId
-                });
-            }
-
-            var providerId = await _profilesFacade.FetchProviderIdByUserId(userId);
-            if (providerId > 0)
-            {
-                await _profilesFacade.UpdateProviderPlan(providerId, planId, subscription.MaxClients ?? 0);
-                await _unitOfWork.CompleteAsync();
-
-                var paymentEvent = new PaymentProcessedEvent
-                {
-                    PaymentId = payment.Id,
-                    UserId = userId,
-                    Amount = subscription.Price.Amount,
-                    SubscriptionId = planId,
-                    PaymentMethod = "Card",
-                    Status = "Succeeded"
-                };
-                await _publishEndpoint.Publish(paymentEvent);
-
-                _logger.LogInformation("[Payments] Provider {ProviderId} upgraded to plan {PlanId}", providerId, planId);
-
-                return Ok(new
-                {
-                    success = true,
-                    message = "Plan upgraded successfully",
-                    userType = "Provider",
-                    planId,
-                    planName = subscription.PlanName,
-                    maxClients = subscription.MaxClients,
-                    transactionId = session.PaymentIntentId
-                });
-            }
-
-            return BadRequest(new
-            {
-                success = false,
-                message = $"No Owner or Provider profile found for user {userId}"
-            });
+            var result = await _payments.CompleteUpgradeAsync(request.SessionId, Caller());
+            return StatusCode(result.Status, result.Body);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error completing upgrade");
-            return BadRequest(new { success = false, message = $"Failed to complete upgrade: {ex.Message}" });
+            return BadRequest(new { success = false, message = "Failed to complete upgrade" });
         }
     }
 
@@ -305,96 +142,20 @@ public class PaymentsController : ControllerBase
     {
         try
         {
-            _logger.LogInformation("[Payments] Processing rental for session: {SessionId}", request.SessionId);
-
-            var service = new SessionService();
-            var session = await service.GetAsync(request.SessionId);
-
-            if (session.PaymentStatus != "paid")
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = $"Payment not completed. Status: {session.PaymentStatus}"
-                });
-            }
-
-            if (!session.Metadata.TryGetValue("equipmentId", out var equipmentIdStr) ||
-                !session.Metadata.TryGetValue("ownerId", out var ownerIdStr) ||
-                !session.Metadata.TryGetValue("providerId", out var providerIdStr) ||
-                !session.Metadata.TryGetValue("months", out var monthsStr) ||
-                !session.Metadata.TryGetValue("monthlyFee", out var monthlyFeeStr))
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "Missing required metadata in payment session"
-                });
-            }
-
-            var equipmentId = int.Parse(equipmentIdStr);
-            var ownerId = int.Parse(ownerIdStr);
-            var providerId = int.Parse(providerIdStr);
-            var months = int.Parse(monthsStr);
-            var monthlyFee = decimal.Parse(monthlyFeeStr);
-
-            var totalAmount = monthlyFee * months;
-            var platformFee = Math.Round(totalAmount * (PLATFORM_FEE_PERCENTAGE / 100), 2);
-            var providerAmount = totalAmount - platformFee;
-
-            var startDate = DateTimeOffset.UtcNow;
-            var endDate = startDate.AddMonths(months);
-
-            await _profilesFacade.UpdateProviderBalance(providerId, providerAmount);
-            await _unitOfWork.CompleteAsync();
-
-            var rentalEvent = new EquipmentRentalCompletedEvent
-            {
-                EquipmentId = equipmentId,
-                EquipmentName = $"Equipment #{equipmentId}",
-                EquipmentType = "Unknown",
-                OwnerId = ownerId,
-                ProviderId = providerId,
-                RentalDurationMonths = months,
-                MonthlyFee = monthlyFee,
-                TotalAmount = totalAmount,
-                PlatformFee = platformFee,
-                ProviderAmount = providerAmount,
-                RentalStartDate = startDate,
-                RentalEndDate = endDate,
-                StripeSessionId = session.Id
-            };
-            await _publishEndpoint.Publish(rentalEvent);
-
-            _logger.LogInformation("[Payments] Rental completed for equipment {EquipmentId}", equipmentId);
-
-            return Ok(new
-            {
-                success = true,
-                message = $"Equipment rented successfully for {months} month(s)",
-                rental = new
-                {
-                    equipmentId,
-                    renterId = ownerId,
-                    providerId,
-                    rentalStartDate = startDate,
-                    rentalEndDate = endDate,
-                    durationMonths = months,
-                    monthlyFee,
-                    totalAmount,
-                    platformFee,
-                    providerReceived = providerAmount,
-                    platformFeePercentage = PLATFORM_FEE_PERCENTAGE,
-                    transactionId = session.PaymentIntentId,
-                    completedAt = DateTime.UtcNow
-                }
-            });
+            var result = await _payments.CompleteRentalAsync(request.SessionId, Caller());
+            return StatusCode(result.Status, result.Body);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Payments] Error completing rental");
-            return BadRequest(new { success = false, message = $"Failed to complete rental: {ex.Message}" });
+            return BadRequest(new { success = false, message = "Failed to complete rental" });
         }
+    }
+
+    private CallerInfo Caller()
+    {
+        var caller = HttpContext.GetCaller()!;
+        return new CallerInfo(caller.Id, caller.IsPrivileged());
     }
 
     /// <summary>
@@ -427,6 +188,7 @@ public class PaymentsController : ControllerBase
     /// <summary>
     /// Test Stripe payment processing
     /// </summary>
+    [RequireRoles(Roles.Admin)]
     [HttpPost("stripe/test")]
     [SwaggerOperation(
         Summary = "Test Stripe Payment",

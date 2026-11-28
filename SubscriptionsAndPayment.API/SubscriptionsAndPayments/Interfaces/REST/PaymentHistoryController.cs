@@ -1,3 +1,5 @@
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Pipeline.Middleware;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Tokens.JWT.Services;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -51,6 +53,9 @@ public class PaymentHistoryController : ControllerBase
     [SwaggerResponse(StatusCodes.Status403Forbidden, "Only owners can view owner payment history")]
     public async Task<IActionResult> GetOwnerPaymentHistory(int userId)
     {
+        var denied = HttpContext.EnsureSelfOrPrivileged(userId);
+        if (denied != null) return denied;
+
         try
         {
             var ownerId = await _profilesFacade.FetchOwnerIdByUserId(userId);
@@ -136,7 +141,7 @@ public class PaymentHistoryController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving owner payment history");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 
@@ -152,6 +157,9 @@ public class PaymentHistoryController : ControllerBase
     [SwaggerResponse(StatusCodes.Status403Forbidden, "Only providers can view provider payment history")]
     public async Task<IActionResult> GetProviderPaymentHistory(int userId)
     {
+        var denied = HttpContext.EnsureSelfOrPrivileged(userId);
+        if (denied != null) return denied;
+
         try
         {
             var providerId = await _profilesFacade.FetchProviderIdByUserId(userId);
@@ -239,7 +247,7 @@ public class PaymentHistoryController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving provider payment history");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 
@@ -301,7 +309,7 @@ public class PaymentHistoryController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving payment details");
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The request could not be completed." });
         }
     }
 }

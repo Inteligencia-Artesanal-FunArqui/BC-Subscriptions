@@ -27,11 +27,6 @@ public interface IProfilesHttpFacade
     Task<bool> UpdateProviderPlan(int providerId, int newPlanId, int maxClients);
 
     /// <summary>
-    /// Updates the provider's balance
-    /// </summary>
-    Task<bool> UpdateProviderBalance(int providerId, decimal amount);
-
-    /// <summary>
     /// Get owner name by owner ID
     /// </summary>
     Task<(string firstName, string lastName)?> GetOwnerNameByOwnerId(int ownerId);

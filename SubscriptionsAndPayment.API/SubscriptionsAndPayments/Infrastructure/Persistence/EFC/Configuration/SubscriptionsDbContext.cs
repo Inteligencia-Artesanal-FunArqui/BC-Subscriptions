@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using EntityFrameworkCore.CreatedUpdatedDate.Extensions;
 using OsitoPolar.Subscriptions.Service.Infrastructure.Persistence.EFC.Configuration.Extensions;
+using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Idempotency;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
 using OsitoPolar.Subscriptions.Service.Shared.Infrastructure.Persistence.EFC.Configuration.Extensions;
 
@@ -26,7 +27,8 @@ public class SubscriptionsDbContext(DbContextOptions<SubscriptionsDbContext> opt
         base.OnModelCreating(builder);
 
         // Apply Subscriptions and Payments context configuration
-        builder.ApplySubscriptionsConfiguration();
+        builder.ApplyIdempotencyConfiguration();
+        builder.ApplySubscriptionsConfiguration((Database.ProviderName?.Contains("Sqlite") ?? false));
 
         // Apply snake_case naming convention
         builder.UseSnakeCaseNamingConvention();

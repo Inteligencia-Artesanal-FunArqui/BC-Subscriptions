@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
 using OsitoPolar.Subscriptions.Service.Domain.Repositories;
 using OsitoPolar.Subscriptions.Service.Infrastructure.Persistence.EFC.Configuration;
@@ -15,7 +15,7 @@ public class PaymentRepository : BaseRepository<Payment>, IPaymentRepository
     public async Task<Payment?> FindByStripeSessionIdAsync(string stripeSessionId)
     {
         return await Context.Set<Payment>()
-            .Where(p => EF.Property<string>(p, "StripeSessionId") == stripeSessionId)
+            .Where(p => p.StripeSession == new OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects.StripeSession(stripeSessionId))
             .FirstOrDefaultAsync();
     }
 

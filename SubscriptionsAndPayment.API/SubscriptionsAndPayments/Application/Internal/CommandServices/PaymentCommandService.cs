@@ -1,4 +1,4 @@
-﻿using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
+using OsitoPolar.Subscriptions.Service.Domain.Model.Aggregates;
 using OsitoPolar.Subscriptions.Service.Domain.Model.Commands;
 using OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects;
 using OsitoPolar.Subscriptions.Service.Domain.Repositories;
@@ -113,7 +113,6 @@ public class PaymentCommandService : IPaymentCommandService
                 };
 
                 await _publishEndpoint.Publish(paymentProcessedEvent);
-                Console.WriteLine($"[Subscriptions] Published PaymentProcessedEvent for Payment {payment.Id}");
             }
             catch (Exception ex)
             {
