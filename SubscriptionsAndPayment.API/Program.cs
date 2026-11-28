@@ -185,7 +185,17 @@ using (var scope = app.Services.CreateScope())
     try
     {
         if (builder.Configuration.GetValue<bool>("Database:UseMigrations")) context.Database.Migrate(); // baseline first, see SCHEMA-CHANGES.md
-        else context.Database.EnsureCreated();
+        else
+        {
+            context.Database.EnsureCreated();
+            // Databases created by an older model never get new tables/columns from EnsureCreated: add them (additive, idempotent, never throws).
+            if (builder.Configuration.GetValue("Database:AutoUpgrade", true))
+                OsitoPolar.Shared.Schema.SchemaUpgrader.UpgradeAsync(context, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("SchemaUpgrader"), new[]
+        {
+            new OsitoPolar.Shared.Schema.SchemaBackfill("payments", "event_published", "UPDATE payments SET event_published = 1"),
+            new OsitoPolar.Shared.Schema.SchemaBackfill("service_payments", "event_published", "UPDATE service_payments SET event_published = 1, stripe_session_id = stripe_transaction_id WHERE status = 'Completed'"),
+        }).GetAwaiter().GetResult();
+        }
         Console.WriteLine("✅ Database connection successful and schema ensured");
 
         // Seed initial data (subscription plans)
