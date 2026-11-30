@@ -22,7 +22,7 @@ public static class ModelBuilderExtensions
             entity.Property(s => s.Price)
                 .HasConversion(
                     p => p.Amount,
-                    v => new Price(v, "USD"))
+                    v => new Price(v, CatalogPrice.Currency))
                 .HasColumnName("price")
                 .HasColumnType("decimal(18,2)")
                 .IsRequired();
@@ -66,7 +66,7 @@ public static class ModelBuilderExtensions
             entity.Property(p => p.Amount)
                 .HasConversion(
                     a => a.Amount,
-                    v => new Price(v, "USD"))
+                    v => new Price(v, CatalogPrice.Currency))
                 .HasColumnName("amount")
                 .HasColumnType("decimal(10,2)")
                 .IsRequired();

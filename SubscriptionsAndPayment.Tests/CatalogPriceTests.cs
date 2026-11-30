@@ -122,6 +122,34 @@ public class CatalogPriceTests
         Assert.All(providers, p => Assert.Null(p.MaxEquipment));
     }
 
+    [Fact]
+    public void Catalog_IsPricedInSoles_EndToEnd()
+    {
+        Assert.Equal("PEN", CatalogPrice.Currency);
+        var plan = new Subscription(1, "Basic (Polar Bear)", CatalogPrice.Basic, BillingCycle.Monthly, 6);
+        Assert.Equal("PEN", plan.Price.Currency);
+        plan.UpdatePrice(CatalogPrice.Standard);
+        Assert.Equal("PEN", plan.Price.Currency);
+        var payment = new Payment(1, 1, CatalogPrice.Basic, "cs_test_1");
+        Assert.Equal("PEN", payment.Amount.Currency);
+    }
+
+    [Fact]
+    public async Task Seeder_RoundTrip_KeepsPenCurrency()
+    {
+        await using var conn = new SqliteConnection("DataSource=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<SubscriptionsDbContext>().UseSqlite(conn).Options;
+        await using (var db = new SubscriptionsDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync();
+            await DatabaseSeeder.SeedDatabase(db);
+        }
+        await using var fresh = new SubscriptionsDbContext(options);
+        var plans = await fresh.Set<Subscription>().ToListAsync();
+        Assert.All(plans, p => Assert.Equal("PEN", p.Price.Currency));
+    }
+
     private static List<Subscription> CatalogPlans() =>
     [
         new(1, "Basic (Polar Bear)", CatalogPrice.Basic, BillingCycle.Monthly, 6, null, ["Up to 6 units"]),

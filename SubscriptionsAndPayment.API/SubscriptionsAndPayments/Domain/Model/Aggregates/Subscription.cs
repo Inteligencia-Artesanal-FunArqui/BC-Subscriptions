@@ -34,7 +34,7 @@ public partial class Subscription
     protected Subscription()
     {
         PlanName = string.Empty;
-        Price = new Price(0m, "USD");
+        Price = new Price(0m, CatalogPrice.Currency);
         BillingCycle = BillingCycle.Monthly;
         FeaturesJson = "[]";
     }
@@ -43,7 +43,7 @@ public partial class Subscription
     {
         Id = id;
         PlanName = planName ?? throw new ArgumentNullException(nameof(planName));
-        Price = new Price(price, "USD");
+        Price = new Price(price, CatalogPrice.Currency);
         BillingCycle = billingCycle;
         MaxEquipment = maxEquipment;
         MaxClients = maxClients;
@@ -53,7 +53,7 @@ public partial class Subscription
     public void UpdatePlan(string newPlanName, decimal newPrice, BillingCycle newBillingCycle, int? newMaxEquipment = null, int? newMaxClients = null, List<string>? newFeatureNames = null)
     {
         PlanName = newPlanName;
-        Price = new Price(newPrice, "USD");
+        Price = new Price(newPrice, CatalogPrice.Currency);
         BillingCycle = newBillingCycle;
         MaxEquipment = newMaxEquipment;
         MaxClients = newMaxClients;

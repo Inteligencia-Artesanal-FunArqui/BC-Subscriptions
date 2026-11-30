@@ -6,6 +6,9 @@ namespace OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects;
 /// </summary>
 public static class CatalogPrice
 {
+    /// <summary>ISO 4217 code of every catalog amount (soles). Stripe receives it lowercased.</summary>
+    public const string Currency = "PEN";
+
     public const decimal BaseTariff = 89.00m;
     public const decimal ExtraEquipment = 29.00m;
     public const int IncludedEquipment = 3;

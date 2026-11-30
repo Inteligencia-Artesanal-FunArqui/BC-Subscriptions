@@ -19,7 +19,7 @@ public partial class Payment
     
     private Payment()
     {
-        Amount = new Price(0, "USD");
+        Amount = new Price(0, CatalogPrice.Currency);
         StripeSession = new StripeSession("temp-session-id");
     }
 
@@ -27,7 +27,7 @@ public partial class Payment
     {
         UserId = userId;
         SubscriptionId = subscriptionId;
-        Amount = new Price(amount, "USD");
+        Amount = new Price(amount, CatalogPrice.Currency);
         StripeSession = new StripeSession(stripeSessionId);
         CustomerEmail = customerEmail;
         Description = description;
