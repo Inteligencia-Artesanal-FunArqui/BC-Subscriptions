@@ -59,4 +59,12 @@ public partial class Subscription
         MaxClients = newMaxClients;
         Features = newFeatureNames?.Select(f => new Feature(f)).ToList() ?? Features;
     }
+
+    /// <summary>
+    /// Catalog price only. Does not change plan identity, billing cycle, limits or features.
+    /// </summary>
+    public void UpdatePrice(decimal newPrice)
+    {
+        Price = new Price(newPrice, Price.Currency);
+    }
 }
