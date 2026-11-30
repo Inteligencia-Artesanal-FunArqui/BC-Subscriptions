@@ -21,7 +21,7 @@ public static class DatabaseSeeder
 
         if (existingPlansCount > 0)
         {
-            Console.WriteLine($"✅ Subscription plans already exist ({existingPlansCount} plans found). Skipping seeding.");
+            await AlignCatalogPrices(context);
             return;
         }
 
@@ -33,7 +33,7 @@ public static class DatabaseSeeder
             new Subscription(
                 id: 1,
                 planName: "Basic (Polar Bear)",
-                price: 18.99m,
+                price: CatalogPrice.Basic,
                 billingCycle: BillingCycle.Monthly,
                 maxEquipment: 6,
                 maxClients: null,
@@ -50,7 +50,7 @@ public static class DatabaseSeeder
             new Subscription(
                 id: 2,
                 planName: "Standard (Snow Bear)",
-                price: 35.13m,
+                price: CatalogPrice.Standard,
                 billingCycle: BillingCycle.Monthly,
                 maxEquipment: 12,
                 maxClients: null,
@@ -67,7 +67,7 @@ public static class DatabaseSeeder
             new Subscription(
                 id: 3,
                 planName: "Premium (Glacial Bear)",
-                price: 67.56m,
+                price: CatalogPrice.Premium,
                 billingCycle: BillingCycle.Monthly,
                 maxEquipment: 24,
                 maxClients: null,
@@ -85,7 +85,7 @@ public static class DatabaseSeeder
             new Subscription(
                 id: 4,
                 planName: "Small Company",
-                price: 40.51m,
+                price: CatalogPrice.SmallCompany,
                 billingCycle: BillingCycle.Monthly,
                 maxEquipment: null,
                 maxClients: 10,
@@ -103,7 +103,7 @@ public static class DatabaseSeeder
             new Subscription(
                 id: 5,
                 planName: "Medium Company",
-                price: 81.08m,
+                price: CatalogPrice.MediumCompany,
                 billingCycle: BillingCycle.Monthly,
                 maxEquipment: null,
                 maxClients: 30,
@@ -121,7 +121,7 @@ public static class DatabaseSeeder
             new Subscription(
                 id: 6,
                 planName: "Enterprise Premium",
-                price: 162.16m,
+                price: CatalogPrice.EnterprisePremium,
                 billingCycle: BillingCycle.Monthly,
                 maxEquipment: null,
                 maxClients: null, // Unlimited
@@ -143,6 +143,31 @@ public static class DatabaseSeeder
         Console.WriteLine($"✅ Successfully seeded {plans.Count} subscription plans!");
         Console.WriteLine("   - Owner Plans (IDs 1-3): Basic (Polar Bear), Standard (Snow Bear), Premium (Glacial Bear)");
         Console.WriteLine("   - Provider Plans (IDs 4-6): Small Company, Medium Company, Enterprise Premium");
+    }
+
+    /// <summary>
+    /// Aligns stored catalog amounts to the TB2 prices without touching names, limits or features.
+    /// </summary>
+    private static async Task AlignCatalogPrices(SubscriptionsDbContext context)
+    {
+        var plans = await context.Set<Subscription>().ToListAsync();
+        var updated = 0;
+        foreach (var plan in plans)
+        {
+            if (!CatalogPrice.ByPlanId.TryGetValue(plan.Id, out var amount)) continue;
+            if (plan.Price.Amount == amount) continue;
+            plan.UpdatePrice(amount);
+            updated++;
+        }
+
+        if (updated == 0)
+        {
+            Console.WriteLine($"✅ Subscription plans already exist ({plans.Count} plans found). Catalog prices already aligned.");
+            return;
+        }
+
+        await context.SaveChangesAsync();
+        Console.WriteLine($"✅ Aligned catalog prices on {updated} existing plan(s). Limits and features were not changed.");
     }
 
     /// <summary>

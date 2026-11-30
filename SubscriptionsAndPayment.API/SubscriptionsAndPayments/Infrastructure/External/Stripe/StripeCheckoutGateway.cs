@@ -28,7 +28,7 @@ public class StripeCheckoutGateway : IStripeCheckoutGateway
                 {
                     PriceData = new SessionLineItemPriceDataOptions
                     {
-                        Currency = "usd",
+                        Currency = OsitoPolar.Subscriptions.Service.Domain.Model.ValueObjects.CatalogPrice.Currency.ToLowerInvariant(),
                         ProductData = new SessionLineItemPriceDataProductDataOptions
                         {
                             Name = spec.ProductName,
